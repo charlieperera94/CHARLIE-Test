@@ -1,0 +1,1284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3PL Inventory Report</title>
+<style>
+  :root {
+    --bg: #0b0d12;
+    --bg-2: #0f131b;
+    --surface: #141821;
+    --surface-2: #1a1f2a;
+    --border: #232a37;
+    --border-strong: #2d3646;
+    --text: #e6e9ef;
+    --muted: #8b94a7;
+    --muted-2: #5b657a;
+    --accent: #4f9eff;
+    --accent-2: #6ea8ff;
+    --ok: #3fb950;
+    --warn: #d29922;
+    --danger: #f85149;
+    --chip: #1c2230;
+  }
+  * { box-sizing: border-box; }
+  html, body { background: var(--bg); color: var(--text); margin: 0; padding: 0; }
+  body { font: 13px/1.45 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif; min-height: 100vh; }
+  a { color: var(--accent); }
+  button { font-family: inherit; }
+
+  /* ---------- App shell ---------- */
+  .app { display: flex; flex-direction: column; min-height: 100vh; }
+  .topbar {
+    display: flex; align-items: center; gap: 16px; padding: 12px 20px;
+    background: linear-gradient(180deg, #0f131b, #0b0d12);
+    border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; letter-spacing: 0.2px; }
+  .brand-mark {
+    width: 26px; height: 26px; border-radius: 6px;
+    background: linear-gradient(135deg, #4f9eff, #2f6fdc); display: grid; place-items: center;
+    color: white; font-size: 14px; font-weight: 700;
+  }
+  .topbar .meta { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip {
+    background: var(--chip); border: 1px solid var(--border); color: var(--text);
+    padding: 4px 10px; border-radius: 999px; font-size: 11px; display: inline-flex; align-items: center; gap: 6px;
+  }
+  .chip .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); }
+  .chip.ok .dot { background: var(--ok); }
+  .chip.warn .dot { background: var(--warn); }
+  .chip.danger .dot { background: var(--danger); }
+
+  .topbar .grow { flex: 1; }
+  .btn {
+    background: var(--surface); color: var(--text); border: 1px solid var(--border-strong);
+    border-radius: 6px; padding: 6px 12px; font-size: 12px; cursor: pointer;
+  }
+  .btn:hover { background: var(--surface-2); border-color: #3a4659; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: var(--accent-2); }
+  .btn.ghost { background: transparent; }
+  .btn.danger { color: var(--danger); border-color: #4b1f23; }
+
+  /* ---------- Drop zone (empty state) ---------- */
+  .empty {
+    flex: 1; display: grid; place-items: center; padding: 40px 20px;
+  }
+  .drop {
+    width: min(640px, 100%); border: 1.5px dashed var(--border-strong); border-radius: 16px;
+    padding: 36px 28px; text-align: center; background: var(--bg-2);
+    transition: border-color .15s, background .15s;
+  }
+  .drop.drag { border-color: var(--accent); background: rgba(79, 158, 255, 0.06); }
+  .drop h1 { font-size: 22px; margin: 0 0 6px; font-weight: 600; }
+  .drop p { color: var(--muted); margin: 0 0 22px; }
+  .drop .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .drop .hint { margin-top: 18px; font-size: 11px; color: var(--muted-2); }
+
+  /* ---------- Header bar (post-load) ---------- */
+  .header {
+    display: flex; align-items: center; gap: 16px; padding: 14px 20px;
+    border-bottom: 1px solid var(--border); background: var(--bg);
+  }
+  .header h2 { margin: 0; font-size: 16px; font-weight: 600; }
+  .header .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+  /* ---------- Filter bar ---------- */
+  .filterbar {
+    display: flex; align-items: center; gap: 8px; padding: 10px 20px;
+    background: var(--bg-2); border-bottom: 1px solid var(--border); flex-wrap: wrap;
+  }
+  .filterbar label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .filterbar select, .filterbar input[type=date], .filterbar input[type=search] {
+    background: var(--surface); color: var(--text); border: 1px solid var(--border-strong);
+    border-radius: 5px; padding: 5px 8px; font-size: 12px; font-family: inherit;
+  }
+  .filterbar input[type=search] { min-width: 220px; }
+
+  /* ---------- Tabs ---------- */
+  .tabs {
+    display: flex; gap: 2px; padding: 0 16px; background: var(--bg);
+    border-bottom: 1px solid var(--border); overflow-x: auto;
+  }
+  .tab {
+    background: transparent; border: 0; color: var(--muted); padding: 12px 14px;
+    font-size: 13px; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+  .tab .count {
+    display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 8px;
+    background: var(--chip); color: var(--muted); font-size: 10px;
+  }
+  .tab.active .count { color: var(--text); }
+
+  /* ---------- Panels ---------- */
+  main { flex: 1; padding: 18px 20px 60px; }
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* ---------- KPI tiles ---------- */
+  .kpi-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 10px; margin-bottom: 18px;
+  }
+  .kpi {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .kpi .label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .kpi .value { font-size: 22px; font-weight: 600; margin-top: 4px; letter-spacing: -0.3px; }
+  .kpi .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .kpi.alert .value { color: var(--warn); }
+  .kpi.bad .value { color: var(--danger); }
+
+  /* ---------- Cards ---------- */
+  .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 16px; min-width: 0;
+  }
+  .card h3 {
+    font-size: 12px; font-weight: 600; margin: 0 0 12px;
+    color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px;
+  }
+  .card h3 .right { float: right; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted-2); }
+
+  /* ---------- Bar list ---------- */
+  .barlist { display: flex; flex-direction: column; gap: 6px; }
+  .barlist .row { position: relative; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; }
+  .barlist .row::before {
+    content: ''; position: absolute; left: 0; top: 0; bottom: 0;
+    width: var(--w, 0%);
+    background: linear-gradient(90deg, rgba(79,158,255,0.20), rgba(79,158,255,0.06));
+    border-radius: 6px; z-index: 0;
+  }
+  .barlist .row > * { position: relative; z-index: 1; }
+  .barlist .row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+  .barlist .row .val { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+
+  /* ---------- Stacked bar ---------- */
+  .stack {
+    display: flex; height: 28px; border-radius: 6px; overflow: hidden; background: var(--bg-2);
+    border: 1px solid var(--border);
+  }
+  .stack .seg { display: grid; place-items: center; font-size: 11px; color: rgba(255,255,255,0.92); font-weight: 600; }
+  .stack .seg.on { background: #2f6fdc; }
+  .stack .seg.alloc { background: #d29922; color: #1c1300; }
+  .stack .seg.avail { background: #2f8f4d; }
+  .stack-legend { display: flex; gap: 12px; margin-top: 8px; font-size: 11px; color: var(--muted); }
+  .stack-legend .dot { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+
+  /* ---------- Tables ---------- */
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  table.data {
+    width: 100%; border-collapse: collapse; font-size: 12px;
+  }
+  table.data thead th {
+    position: sticky; top: 0;
+    background: var(--surface-2); color: var(--muted);
+    text-align: left; font-weight: 600; padding: 9px 10px;
+    border-bottom: 1px solid var(--border); cursor: pointer; user-select: none;
+    text-transform: uppercase; letter-spacing: 0.4px; font-size: 10.5px;
+    white-space: nowrap;
+  }
+  table.data thead th .sort { color: var(--muted-2); margin-left: 4px; font-size: 10px; }
+  table.data thead th.sorted { color: var(--text); }
+  table.data thead th.sorted .sort { color: var(--accent); }
+  table.data tbody td {
+    padding: 8px 10px; border-bottom: 1px solid var(--border); vertical-align: top;
+  }
+  table.data tbody tr:hover td { background: rgba(255,255,255,0.02); }
+  table.data .num { text-align: right; font-variant-numeric: tabular-nums; }
+  table.data .neg { color: var(--danger); }
+  table.data .warn { color: var(--warn); }
+  table.data .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.5px; }
+  table.data .muted { color: var(--muted); }
+
+  /* ---------- Pivot ---------- */
+  .pivot-controls { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+  table.pivot { font-size: 11.5px; }
+  table.pivot thead th { font-size: 10px; min-width: 64px; }
+  table.pivot .row-head { position: sticky; left: 0; background: var(--surface); z-index: 1; }
+  table.pivot .row-head.sticky-2 { left: 64px; }
+  table.pivot tfoot td { background: var(--surface-2); font-weight: 600; border-top: 1px solid var(--border-strong); }
+  table.pivot .heat-1 { background: rgba(79,158,255,0.08); }
+  table.pivot .heat-2 { background: rgba(79,158,255,0.16); }
+  table.pivot .heat-3 { background: rgba(79,158,255,0.28); }
+  table.pivot .heat-4 { background: rgba(79,158,255,0.42); }
+  table.pivot td.zero { color: var(--muted-2); }
+
+  /* ---------- Exceptions strip ---------- */
+  .exceptions {
+    display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px;
+  }
+  .exception {
+    background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--warn);
+    border-radius: 8px; padding: 8px 12px; min-width: 160px; cursor: pointer;
+  }
+  .exception:hover { background: var(--surface-2); }
+  .exception.danger { border-left-color: var(--danger); }
+  .exception .label { font-size: 11px; color: var(--muted); }
+  .exception .value { font-size: 18px; font-weight: 600; margin-top: 2px; }
+  .exception.ok { border-left-color: var(--ok); opacity: 0.7; }
+
+  /* ---------- Misc ---------- */
+  .section-title { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin: 18px 0 10px; }
+  .row-flex { display: flex; gap: 14px; align-items: stretch; }
+  .row-flex > * { flex: 1; min-width: 0; }
+  .pill { font-size: 10.5px; padding: 1px 6px; border-radius: 999px; background: var(--chip); color: var(--muted); }
+  .pill.on { background: rgba(63,185,80,0.14); color: #74d287; }
+  .pill.off { background: rgba(248,81,73,0.14); color: #f9847f; }
+  .pill.warn { background: rgba(210,153,34,0.14); color: #e3b358; }
+  details > summary { cursor: pointer; list-style: none; }
+  details > summary::-webkit-details-marker { display: none; }
+  .expand-row td { background: var(--bg-2); }
+  .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 280px; display: inline-block; vertical-align: bottom; }
+
+  .footer { padding: 18px 20px; color: var(--muted-2); font-size: 11px; border-top: 1px solid var(--border); }
+
+  /* ---------- Print ---------- */
+  @media print {
+    .topbar, .filterbar, .tabs, .footer, .btn { display: none !important; }
+    main { padding: 0; }
+    .panel { display: block !important; page-break-after: always; }
+    body { background: #fff; color: #000; }
+    .card, .kpi, .table-wrap { background: #fff; border-color: #ccc; color: #000; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-mark">3</div>
+      <div>3PL Inventory Report</div>
+    </div>
+    <div class="meta" id="meta-chips"></div>
+    <div class="grow"></div>
+    <input type="file" id="file-input" accept=".xlsx,.xls,.csv" style="display:none">
+    <button class="btn ghost" id="btn-load">Load file</button>
+    <button class="btn ghost" id="btn-sample">Load sample</button>
+    <button class="btn ghost" id="btn-print" style="display:none">Print / PDF</button>
+    <button class="btn ghost" id="btn-clear" style="display:none">Clear</button>
+  </div>
+
+  <div id="empty-state" class="empty">
+    <div class="drop" id="drop">
+      <h1>Drop your inventory dump here</h1>
+      <p>Drag an Excel (.xlsx) or CSV file — or click to choose. Everything is processed locally in your browser.</p>
+      <div class="actions">
+        <button class="btn primary" id="btn-choose">Choose file</button>
+        <button class="btn" id="btn-sample-2">Load sample data</button>
+      </div>
+      <div class="hint">Expected columns: Whse, Owner, ItemID, Description, UOM, UOM Desc, Group, Loc, Weight, PFP, PackID, LotID, Inv Creationdate, On Hand, Alloc, QtyAvl</div>
+    </div>
+  </div>
+
+  <div id="loaded-state" style="display:none; flex-direction: column; flex: 1;">
+    <div class="header">
+      <div>
+        <h2 id="owner-name">—</h2>
+        <div class="sub" id="header-sub">—</div>
+      </div>
+      <div class="grow"></div>
+      <div id="owner-warning"></div>
+    </div>
+
+    <div class="filterbar">
+      <label>Whse</label>
+      <select id="f-whse"><option value="">All</option></select>
+      <label>Group</label>
+      <select id="f-group"><option value="">All</option></select>
+      <label>From</label>
+      <input type="date" id="f-date-from">
+      <label>To</label>
+      <input type="date" id="f-date-to">
+      <label>Search</label>
+      <input type="search" id="f-search" placeholder="SKU, description, lot, pallet, location…">
+      <button class="btn ghost" id="f-reset">Reset</button>
+      <div class="grow"></div>
+      <span class="chip"><span class="dot ok"></span><span id="row-count">0</span> rows in scope</span>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="overview">Overview</button>
+      <button class="tab" data-tab="warehouse">By Warehouse</button>
+      <button class="tab" data-tab="sku-loc">SKU &times; Location</button>
+      <button class="tab" data-tab="location">By Location</button>
+      <button class="tab" data-tab="pallet">By Pallet</button>
+      <button class="tab" data-tab="raw">Raw Data</button>
+    </div>
+
+    <main>
+      <section class="panel active" id="panel-overview"></section>
+      <section class="panel" id="panel-warehouse"></section>
+      <section class="panel" id="panel-sku-loc"></section>
+      <section class="panel" id="panel-location"></section>
+      <section class="panel" id="panel-pallet"></section>
+      <section class="panel" id="panel-raw"></section>
+    </main>
+
+    <div class="footer">
+      Processed locally in your browser — no data leaves this device. Generated <span id="gen-time"></span>.
+    </div>
+  </div>
+</div>
+
+<!-- SheetJS (inlined for offline use) -->
+<script>/*__SHEETJS__*/</script>
+
+<!-- Sample data (inlined CSV) -->
+<script id="sample-csv" type="text/plain">/*__SAMPLE_CSV__*/</script>
+
+<script>
+'use strict';
+
+// ============================================================
+//  App state
+// ============================================================
+const state = {
+  rows: [],
+  fileName: '',
+  loadedAt: null,
+  filters: { whse: '', group: '', dateFrom: '', dateTo: '', search: '' },
+  activeTab: 'overview',
+  pivotMetric: 'pallets',
+  palletSort: { key: 'packId', dir: 'asc' },
+  rawSort: { key: 'whse', dir: 'asc' },
+  locSort: { key: 'pallets', dir: 'desc' },
+  whseSort: { key: 'onHand', dir: 'desc' },
+  weightMode: 'auto',
+};
+
+// ============================================================
+//  Column normalization
+// ============================================================
+const COLS = {
+  whse: ['whse','warehouse','wh'],
+  owner: ['owner','customer','client'],
+  itemId: ['itemid','item','sku','item id','item_id'],
+  description: ['description','desc','itemdescription','item description'],
+  uom: ['uom','um'],
+  uomDesc: ['uom desc','uomdesc','um desc','uom description','um description'],
+  group: ['group','category','grp'],
+  loc: ['loc','location','bin'],
+  weight: ['weight','wt'],
+  pfp: ['pfp'],
+  packId: ['packid','pack id','pallet','pallet id','palletid','lpn'],
+  lotId: ['lotid','lot id','lot','batch','batch id'],
+  invDate: ['inv creationdate','inv creation date','creation date','creationdate','received','received date','date'],
+  onHand: ['on hand','onhand','qty on hand','qoh'],
+  alloc: ['alloc','allocated','qty alloc','qty allocated'],
+  qtyAvl: ['qtyavl','qty avl','available','qty available','avail'],
+};
+
+function normHeader(h) { return String(h || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+function mapHeaders(raw) {
+  const map = {};
+  raw.forEach((h, i) => {
+    const n = normHeader(h);
+    for (const key in COLS) {
+      if (COLS[key].includes(n)) { map[key] = i; return; }
+    }
+    map['__' + n] = i;
+  });
+  return map;
+}
+function toNum(v) {
+  if (v == null || v === '') return 0;
+  if (typeof v === 'number') return v;
+  const s = String(v).replace(/,/g,'').trim();
+  if (s === '') return 0;
+  const n = Number(s);
+  return isFinite(n) ? n : 0;
+}
+function toDate(v) {
+  if (v == null || v === '') return null;
+  if (v instanceof Date) return isFinite(v) ? v : null;
+  if (typeof v === 'number') {
+    // Excel serial
+    const d = new Date(Math.round((v - 25569) * 86400 * 1000));
+    return isFinite(d) ? d : null;
+  }
+  const s = String(v).trim();
+  if (!s) return null;
+  // try ISO first, then MM/DD/YYYY
+  let d = new Date(s);
+  if (isFinite(d)) return d;
+  const m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+  if (m) {
+    let [_, mo, da, yr] = m; if (yr.length === 2) yr = '20' + yr;
+    d = new Date(+yr, +mo - 1, +da);
+    return isFinite(d) ? d : null;
+  }
+  return null;
+}
+function fmtDate(d) {
+  if (!d) return '';
+  return d.toISOString().slice(0, 10);
+}
+function ageDays(d) {
+  if (!d) return null;
+  const ms = Date.now() - d.getTime();
+  return Math.floor(ms / 86400000);
+}
+
+// ============================================================
+//  Parsing
+// ============================================================
+function parseSheet(aoa) {
+  if (!aoa || !aoa.length) return [];
+  // Find header row: first row with at least 8 non-empty cells, and one of our known headers
+  let headerIdx = -1;
+  for (let i = 0; i < Math.min(5, aoa.length); i++) {
+    const row = aoa[i].map(normHeader);
+    const matches = row.filter(h => Object.values(COLS).some(arr => arr.includes(h))).length;
+    if (matches >= 6) { headerIdx = i; break; }
+  }
+  if (headerIdx < 0) headerIdx = 0;
+
+  const headers = aoa[headerIdx];
+  const map = mapHeaders(headers);
+  const rows = [];
+  for (let i = headerIdx + 1; i < aoa.length; i++) {
+    const r = aoa[i];
+    if (!r || r.every(v => v == null || v === '')) continue;
+    const get = (k) => map[k] != null ? r[map[k]] : '';
+    rows.push({
+      whse: String(get('whse') || '').trim(),
+      owner: String(get('owner') || '').trim(),
+      itemId: String(get('itemId') || '').trim(),
+      description: String(get('description') || '').trim(),
+      uom: String(get('uom') || '').trim(),
+      uomDesc: String(get('uomDesc') || '').trim(),
+      group: String(get('group') || '').trim(),
+      loc: String(get('loc') || '').trim(),
+      weight: toNum(get('weight')),
+      pfp: String(get('pfp') || '').trim(),
+      packId: String(get('packId') || '').trim(),
+      lotId: String(get('lotId') || '').trim(),
+      invDate: toDate(get('invDate')),
+      onHand: toNum(get('onHand')),
+      alloc: toNum(get('alloc')),
+      qtyAvl: toNum(get('qtyAvl')),
+    });
+  }
+  return rows;
+}
+
+function parseFile(file) {
+  return file.arrayBuffer().then(buf => {
+    const wb = XLSX.read(buf, { type: 'array', cellDates: true });
+    const sheet = wb.Sheets[wb.SheetNames[0]];
+    const aoa = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' });
+    return parseSheet(aoa);
+  });
+}
+
+function parseCsvText(text) {
+  const wb = XLSX.read(text, { type: 'string' });
+  const sheet = wb.Sheets[wb.SheetNames[0]];
+  const aoa = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' });
+  return parseSheet(aoa);
+}
+
+// ============================================================
+//  Aggregations
+// ============================================================
+function distinct(rows, key) {
+  const s = new Set();
+  for (const r of rows) {
+    const v = typeof key === 'function' ? key(r) : r[key];
+    if (v != null && v !== '') s.add(v);
+  }
+  return s;
+}
+function sum(rows, key) {
+  let t = 0;
+  for (const r of rows) t += (r[key] || 0);
+  return t;
+}
+function fmtN(n, digits = 0) {
+  if (n == null || !isFinite(n)) return '—';
+  return n.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+function detectWeightMode(rows) {
+  if (state.weightMode !== 'auto') return state.weightMode;
+  let perUnitVotes = 0, totalVotes = 0;
+  for (const r of rows) {
+    if (r.weight > 0 && r.onHand > 1) totalVotes++;
+    if (r.weight > 0 && r.weight < 200 && r.onHand > 1) perUnitVotes++;
+  }
+  return (totalVotes > 0 && perUnitVotes / totalVotes > 0.5) ? 'per-unit' : 'as-is';
+}
+function totalWeight(rows) {
+  const mode = detectWeightMode(rows);
+  if (mode === 'per-unit') return rows.reduce((t, r) => t + (r.weight || 0) * (r.onHand || 0), 0);
+  return rows.reduce((t, r) => t + (r.weight || 0), 0);
+}
+
+function kpis(rows) {
+  return {
+    skus: distinct(rows, 'itemId').size,
+    pallets: distinct(rows, r => r.packId).size - (distinct(rows, r => r.packId).has('') ? 1 : 0),
+    onHand: sum(rows, 'onHand'),
+    alloc: sum(rows, 'alloc'),
+    avail: sum(rows, 'qtyAvl'),
+    weight: totalWeight(rows),
+    whses: distinct(rows, 'whse').size,
+    locs: distinct(rows, r => r.whse + '|' + r.loc).size,
+    lots: (() => { let s = new Set(); for (const r of rows) if (r.lotId) s.add(r.whse + '|' + r.lotId); return s.size; })(),
+  };
+}
+
+function topN(rows, keyFn, valFn, n = 10) {
+  const m = new Map();
+  for (const r of rows) {
+    const k = keyFn(r);
+    if (k == null || k === '') continue;
+    m.set(k, (m.get(k) || 0) + valFn(r));
+  }
+  return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, n);
+}
+function topNDistinct(rows, keyFn, valKeyFn, n = 10) {
+  const m = new Map();
+  for (const r of rows) {
+    const k = keyFn(r);
+    if (k == null || k === '') continue;
+    if (!m.has(k)) m.set(k, new Set());
+    const v = valKeyFn(r);
+    if (v != null && v !== '') m.get(k).add(v);
+  }
+  return [...m.entries()].map(([k, s]) => [k, s.size]).sort((a, b) => b[1] - a[1]).slice(0, n);
+}
+
+function exceptions(rows) {
+  const negQty = rows.filter(r => r.onHand < 0 || r.alloc < 0 || r.qtyAvl < 0);
+  const overAlloc = rows.filter(r => r.alloc > r.onHand);
+  const noPallet = rows.filter(r => !r.packId);
+  // Same PackID in multiple locations within same whse
+  const packLocs = new Map();
+  for (const r of rows) {
+    if (!r.packId) continue;
+    const k = r.whse + '|' + r.packId;
+    if (!packLocs.has(k)) packLocs.set(k, new Set());
+    packLocs.get(k).add(r.loc);
+  }
+  const dupPallets = new Set();
+  for (const [k, locs] of packLocs) if (locs.size > 1) dupPallets.add(k);
+  const dupPalletRows = rows.filter(r => r.packId && dupPallets.has(r.whse + '|' + r.packId));
+  return { negQty, overAlloc, noPallet, dupPalletRows };
+}
+
+// ============================================================
+//  Filtering
+// ============================================================
+function filteredRows() {
+  const f = state.filters;
+  const search = f.search.toLowerCase().trim();
+  const from = f.dateFrom ? new Date(f.dateFrom) : null;
+  const to = f.dateTo ? new Date(f.dateTo) : null;
+  if (to) to.setHours(23, 59, 59, 999);
+  return state.rows.filter(r => {
+    if (f.whse && r.whse !== f.whse) return false;
+    if (f.group && r.group !== f.group) return false;
+    if (from && (!r.invDate || r.invDate < from)) return false;
+    if (to && (!r.invDate || r.invDate > to)) return false;
+    if (search) {
+      const blob = (r.itemId + ' ' + r.description + ' ' + r.lotId + ' ' + r.packId + ' ' + r.loc + ' ' + r.whse + ' ' + r.group).toLowerCase();
+      if (!blob.includes(search)) return false;
+    }
+    return true;
+  });
+}
+
+// ============================================================
+//  DOM helpers
+// ============================================================
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in attrs) {
+    if (k === 'class') e.className = attrs[k];
+    else if (k === 'style') e.setAttribute('style', attrs[k]);
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2).toLowerCase(), attrs[k]);
+    else if (attrs[k] != null && attrs[k] !== false) e.setAttribute(k, attrs[k]);
+  }
+  for (const k of kids) {
+    if (k == null || k === false) continue;
+    if (Array.isArray(k)) k.forEach(x => e.appendChild(typeof x === 'string' ? document.createTextNode(x) : x));
+    else e.appendChild(typeof k === 'string' || typeof k === 'number' ? document.createTextNode(k) : k);
+  }
+  return e;
+}
+function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+
+// ============================================================
+//  Rendering: Overview
+// ============================================================
+function renderOverview(rows) {
+  const root = document.getElementById('panel-overview');
+  clear(root);
+  const k = kpis(rows);
+  const exc = exceptions(rows);
+
+  // Exceptions strip
+  const excStrip = el('div', { class: 'exceptions' });
+  const items = [
+    { label: 'Negative quantities', value: exc.negQty.length, kind: 'danger', filter: () => filterToExceptions('negQty') },
+    { label: 'Alloc > On Hand', value: exc.overAlloc.length, kind: 'danger', filter: () => filterToExceptions('overAlloc') },
+    { label: 'Loose / no pallet', value: exc.noPallet.length, kind: 'warn', filter: () => filterToExceptions('noPallet') },
+    { label: 'Pallet split across locations', value: new Set(exc.dupPalletRows.map(r => r.whse + '|' + r.packId)).size, kind: 'warn', filter: () => filterToExceptions('dupPallets') },
+  ];
+  for (const it of items) {
+    const cls = 'exception ' + (it.value > 0 ? it.kind : 'ok');
+    excStrip.appendChild(el('div', { class: cls, onclick: it.filter },
+      el('div', { class: 'label' }, it.label),
+      el('div', { class: 'value' }, fmtN(it.value)),
+    ));
+  }
+  root.appendChild(excStrip);
+
+  // KPI tiles
+  const kpiGrid = el('div', { class: 'kpi-grid' });
+  const kpiList = [
+    { label: 'SKUs', val: fmtN(k.skus) },
+    { label: 'Pallets', val: fmtN(k.pallets), sub: exc.noPallet.length ? `+ ${fmtN(exc.noPallet.length)} loose lines` : '' },
+    { label: 'On Hand', val: fmtN(k.onHand) },
+    { label: 'Allocated', val: fmtN(k.alloc) },
+    { label: 'Available', val: fmtN(k.avail) },
+    { label: 'Weight', val: fmtN(k.weight, 1), sub: 'mode: ' + detectWeightMode(rows) },
+    { label: 'Warehouses', val: fmtN(k.whses) },
+    { label: 'Locations', val: fmtN(k.locs) },
+    { label: 'Lots', val: fmtN(k.lots) },
+  ];
+  for (const t of kpiList) {
+    kpiGrid.appendChild(el('div', { class: 'kpi' },
+      el('div', { class: 'label' }, t.label),
+      el('div', { class: 'value' }, t.val),
+      t.sub ? el('div', { class: 'sub' }, t.sub) : null,
+    ));
+  }
+  root.appendChild(kpiGrid);
+
+  // Stacked bar
+  const total = Math.max(k.onHand, k.alloc + k.avail, 1);
+  const onPct = Math.max(0, (Math.min(k.alloc, k.onHand) / total) * 100);
+  const remPct = Math.max(0, ((k.onHand - Math.min(k.alloc, k.onHand)) / total) * 100);
+  const card1 = el('div', { class: 'card' },
+    el('h3', {}, 'On-hand composition'),
+    el('div', { class: 'stack' },
+      el('div', { class: 'seg alloc', style: `width: ${onPct.toFixed(2)}%` }, k.alloc > 0 ? fmtN(k.alloc) : ''),
+      el('div', { class: 'seg avail', style: `width: ${remPct.toFixed(2)}%` }, k.avail > 0 ? fmtN(k.avail) : ''),
+    ),
+    el('div', { class: 'stack-legend' },
+      el('span', {}, el('span', { class: 'dot', style: 'background: #d29922' }), 'Allocated'),
+      el('span', {}, el('span', { class: 'dot', style: 'background: #2f8f4d' }), 'Available'),
+    ),
+  );
+
+  // Top-10 cards
+  const topSkus = topN(rows, r => r.itemId + (r.description ? '  ' + r.description : ''), r => r.onHand, 10);
+  const topLocs = topNDistinct(rows, r => r.whse + ' / ' + r.loc, r => r.packId, 10);
+  const topWhses = topNDistinct(rows, r => r.whse, r => r.packId, 10);
+
+  const topCard = (title, items, valLabel) => {
+    const max = Math.max(1, ...items.map(x => x[1]));
+    return el('div', { class: 'card' },
+      el('h3', {}, title, el('span', { class: 'right' }, valLabel)),
+      el('div', { class: 'barlist' }, ...items.map(([name, v]) =>
+        el('div', { class: 'row', style: `--w: ${(v / max * 100).toFixed(1)}%` },
+          el('span', { class: 'name' }, name),
+          el('span', { class: 'val' }, fmtN(v)),
+        )
+      )),
+    );
+  };
+
+  const cardGrid = el('div', { class: 'card-grid' },
+    card1,
+    topCard('Top SKUs by On Hand', topSkus, 'On Hand'),
+    topCard('Top Locations by Pallet Count', topLocs, 'Pallets'),
+    topCard('Top Warehouses by Pallet Count', topWhses, 'Pallets'),
+  );
+  root.appendChild(cardGrid);
+}
+
+function filterToExceptions(kind) {
+  // Activate raw tab with a tagged filter
+  switchTab('raw');
+  state.exceptionFilter = kind;
+  renderRaw(filteredRows());
+}
+
+// ============================================================
+//  Rendering: By Warehouse
+// ============================================================
+function renderWarehouse(rows) {
+  const root = document.getElementById('panel-warehouse');
+  clear(root);
+  const byWhse = new Map();
+  for (const r of rows) {
+    if (!byWhse.has(r.whse)) byWhse.set(r.whse, { whse: r.whse, rows: [] });
+    byWhse.get(r.whse).rows.push(r);
+  }
+  const data = [...byWhse.values()].map(g => {
+    const k = kpis(g.rows);
+    return {
+      whse: g.whse || '(blank)',
+      pallets: k.pallets,
+      skus: k.skus,
+      locs: k.locs,
+      onHand: k.onHand,
+      alloc: k.alloc,
+      avail: k.avail,
+      weight: k.weight,
+    };
+  });
+  const sort = state.whseSort;
+  data.sort((a, b) => cmp(a[sort.key], b[sort.key]) * (sort.dir === 'asc' ? 1 : -1));
+
+  const cols = [
+    { k: 'whse', t: 'Warehouse' },
+    { k: 'pallets', t: 'Pallets', num: true },
+    { k: 'skus', t: 'SKUs', num: true },
+    { k: 'locs', t: 'Locations', num: true },
+    { k: 'onHand', t: 'On Hand', num: true },
+    { k: 'alloc', t: 'Allocated', num: true },
+    { k: 'avail', t: 'Available', num: true },
+    { k: 'weight', t: 'Weight', num: true, d: 1 },
+  ];
+  root.appendChild(buildTable(cols, data, sort, (key) => {
+    if (state.whseSort.key === key) state.whseSort.dir = state.whseSort.dir === 'asc' ? 'desc' : 'asc';
+    else state.whseSort = { key, dir: 'desc' };
+    renderWarehouse(filteredRows());
+  }));
+
+  // Totals row
+  const totals = data.reduce((a, r) => ({ pallets: a.pallets + r.pallets, onHand: a.onHand + r.onHand, alloc: a.alloc + r.alloc, avail: a.avail + r.avail, weight: a.weight + r.weight }), { pallets: 0, onHand: 0, alloc: 0, avail: 0, weight: 0 });
+  root.appendChild(el('div', { class: 'section-title' }, 'Network totals'));
+  const tg = el('div', { class: 'kpi-grid' });
+  for (const t of [
+    { label: 'Warehouses', val: fmtN(data.length) },
+    { label: 'Pallets', val: fmtN(totals.pallets) },
+    { label: 'On Hand', val: fmtN(totals.onHand) },
+    { label: 'Allocated', val: fmtN(totals.alloc) },
+    { label: 'Available', val: fmtN(totals.avail) },
+    { label: 'Weight', val: fmtN(totals.weight, 1) },
+  ]) tg.appendChild(el('div', { class: 'kpi' }, el('div', { class: 'label' }, t.label), el('div', { class: 'value' }, t.val)));
+  root.appendChild(tg);
+}
+
+function cmp(a, b) {
+  if (a == null && b == null) return 0;
+  if (a == null) return -1;
+  if (b == null) return 1;
+  if (typeof a === 'number' && typeof b === 'number') return a - b;
+  if (a instanceof Date && b instanceof Date) return a - b;
+  return String(a).localeCompare(String(b), undefined, { numeric: true });
+}
+
+function buildTable(cols, data, sortRef, onSort) {
+  const wrap = el('div', { class: 'table-wrap' });
+  const tbl = el('table', { class: 'data' });
+  const thead = el('thead');
+  const trh = el('tr');
+  for (const c of cols) {
+    const isSorted = sortRef && sortRef.key === c.k;
+    const arrow = isSorted ? (sortRef.dir === 'asc' ? '▲' : '▼') : '↕';
+    const th = el('th', {
+      class: (c.num ? 'num ' : '') + (isSorted ? 'sorted' : ''),
+      onclick: () => onSort && onSort(c.k),
+    }, c.t, el('span', { class: 'sort' }, arrow));
+    trh.appendChild(th);
+  }
+  thead.appendChild(trh);
+  tbl.appendChild(thead);
+  const tbody = el('tbody');
+  for (const r of data) {
+    const tr = el('tr');
+    for (const c of cols) {
+      const v = r[c.k];
+      let display;
+      if (c.num) display = fmtN(v, c.d || 0);
+      else if (v instanceof Date) display = fmtDate(v);
+      else display = v != null ? String(v) : '';
+      const cls = (c.num ? 'num ' : '') + (c.num && v < 0 ? 'neg' : '') + (c.cls ? ' ' + c.cls(r) : '');
+      tr.appendChild(el('td', { class: cls.trim() }, display));
+    }
+    tbody.appendChild(tr);
+  }
+  tbl.appendChild(tbody);
+  wrap.appendChild(tbl);
+  return wrap;
+}
+
+// ============================================================
+//  Rendering: SKU × Location pivot
+// ============================================================
+function renderSkuLoc(rows) {
+  const root = document.getElementById('panel-sku-loc');
+  clear(root);
+
+  // Controls
+  const metricSel = el('select',
+    { onchange: (e) => { state.pivotMetric = e.target.value; renderSkuLoc(filteredRows()); } },
+    el('option', { value: 'pallets', selected: state.pivotMetric === 'pallets' || undefined }, 'Pallet count (distinct PackID)'),
+    el('option', { value: 'onHand', selected: state.pivotMetric === 'onHand' || undefined }, 'On-hand qty'),
+    el('option', { value: 'qtyAvl', selected: state.pivotMetric === 'qtyAvl' || undefined }, 'Available qty'),
+  );
+  const controls = el('div', { class: 'pivot-controls' },
+    el('label', {}, 'Cell value:'), metricSel,
+    el('span', { class: 'chip' }, 'Rows: ItemID'), el('span', { class: 'chip' }, 'Cols: Location'),
+  );
+  root.appendChild(controls);
+
+  // Build pivot
+  const items = new Map();   // itemId -> {desc, locs: Map(loc -> value), total}
+  const locs = new Map();    // loc -> total
+  for (const r of rows) {
+    const itemKey = r.itemId || '(blank)';
+    const locKey = (r.whse ? r.whse + ' / ' : '') + (r.loc || '(blank)');
+    if (!items.has(itemKey)) items.set(itemKey, { itemId: itemKey, desc: r.description || '', locs: new Map(), total: 0 });
+    const it = items.get(itemKey);
+    if (!it.desc && r.description) it.desc = r.description;
+    let v = 0;
+    if (state.pivotMetric === 'pallets') v = 1; // counted by distinct pack below
+    else v = r[state.pivotMetric] || 0;
+    if (state.pivotMetric === 'pallets') {
+      if (!it._packTracker) it._packTracker = new Map();
+      if (!it._packTracker.has(locKey)) it._packTracker.set(locKey, new Set());
+      if (r.packId) it._packTracker.get(locKey).add(r.packId);
+    } else {
+      it.locs.set(locKey, (it.locs.get(locKey) || 0) + v);
+      it.total += v;
+      locs.set(locKey, (locs.get(locKey) || 0) + v);
+    }
+  }
+  if (state.pivotMetric === 'pallets') {
+    for (const it of items.values()) {
+      for (const [locKey, set] of (it._packTracker || new Map())) {
+        const v = set.size;
+        it.locs.set(locKey, v);
+        it.total += v;
+        locs.set(locKey, (locs.get(locKey) || 0) + v);
+      }
+      delete it._packTracker;
+    }
+  }
+  const locKeys = [...locs.keys()].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  const itemList = [...items.values()].sort((a, b) => b.total - a.total);
+
+  if (!itemList.length) {
+    root.appendChild(el('div', { class: 'card' }, 'No data in scope.'));
+    return;
+  }
+
+  // Heat scale
+  const maxVal = Math.max(1, ...itemList.flatMap(it => [...it.locs.values()]));
+  const heatClass = (v) => {
+    if (!v) return 'zero';
+    const r = v / maxVal;
+    if (r >= 0.6) return 'heat-4';
+    if (r >= 0.35) return 'heat-3';
+    if (r >= 0.15) return 'heat-2';
+    if (r > 0) return 'heat-1';
+    return 'zero';
+  };
+
+  // Build table
+  const wrap = el('div', { class: 'table-wrap' });
+  const tbl = el('table', { class: 'data pivot' });
+  const thead = el('thead');
+  const trh = el('tr');
+  trh.appendChild(el('th', { class: 'row-head' }, 'ItemID'));
+  trh.appendChild(el('th', { class: 'row-head sticky-2' }, 'Description'));
+  for (const lk of locKeys) trh.appendChild(el('th', { class: 'num', title: lk }, lk));
+  trh.appendChild(el('th', { class: 'num' }, 'Total'));
+  thead.appendChild(trh);
+  tbl.appendChild(thead);
+  const tbody = el('tbody');
+  for (const it of itemList) {
+    const tr = el('tr');
+    tr.appendChild(el('td', { class: 'row-head mono' }, it.itemId));
+    tr.appendChild(el('td', { class: 'row-head sticky-2 muted', title: it.desc },
+      el('span', { class: 'truncate' }, it.desc)));
+    for (const lk of locKeys) {
+      const v = it.locs.get(lk) || 0;
+      tr.appendChild(el('td', { class: 'num ' + heatClass(v) }, v ? fmtN(v) : ''));
+    }
+    tr.appendChild(el('td', { class: 'num' }, fmtN(it.total)));
+    tbody.appendChild(tr);
+  }
+  tbl.appendChild(tbody);
+  const tfoot = el('tfoot');
+  const trf = el('tr');
+  trf.appendChild(el('td', { class: 'row-head' }, 'Total'));
+  trf.appendChild(el('td', { class: 'row-head sticky-2' }, ''));
+  let grand = 0;
+  for (const lk of locKeys) {
+    const v = locs.get(lk) || 0; grand += v;
+    trf.appendChild(el('td', { class: 'num' }, fmtN(v)));
+  }
+  trf.appendChild(el('td', { class: 'num' }, fmtN(grand)));
+  tfoot.appendChild(trf);
+  tbl.appendChild(tfoot);
+  wrap.appendChild(tbl);
+  root.appendChild(wrap);
+}
+
+// ============================================================
+//  Rendering: By Location
+// ============================================================
+function renderLocation(rows) {
+  const root = document.getElementById('panel-location');
+  clear(root);
+  const m = new Map();
+  for (const r of rows) {
+    const key = (r.whse || '') + '|' + (r.loc || '');
+    if (!m.has(key)) m.set(key, { whse: r.whse, loc: r.loc, rows: [] });
+    m.get(key).rows.push(r);
+  }
+  const data = [...m.values()].map(g => {
+    const k = kpis(g.rows);
+    const skus = distinct(g.rows, 'itemId').size;
+    return {
+      whse: g.whse || '(blank)',
+      loc: g.loc || '(blank)',
+      pallets: k.pallets,
+      skus,
+      mixed: skus > 1,
+      onHand: k.onHand,
+      alloc: k.alloc,
+      avail: k.avail,
+      weight: k.weight,
+    };
+  });
+  const sort = state.locSort;
+  data.sort((a, b) => cmp(a[sort.key], b[sort.key]) * (sort.dir === 'asc' ? 1 : -1));
+  const cols = [
+    { k: 'whse', t: 'Whse' },
+    { k: 'loc', t: 'Location' },
+    { k: 'pallets', t: 'Pallets', num: true },
+    { k: 'skus', t: 'SKUs', num: true, cls: (r) => r.mixed ? 'warn' : '' },
+    { k: 'onHand', t: 'On Hand', num: true },
+    { k: 'alloc', t: 'Alloc', num: true },
+    { k: 'avail', t: 'Avail', num: true },
+    { k: 'weight', t: 'Weight', num: true, d: 1 },
+  ];
+  root.appendChild(el('div', { class: 'pivot-controls' },
+    el('span', { class: 'chip warn' }, 'Yellow = mixed-SKU location'),
+    el('span', { class: 'chip' }, `${data.length} locations in scope`),
+  ));
+  root.appendChild(buildTable(cols, data, sort, (key) => {
+    if (state.locSort.key === key) state.locSort.dir = state.locSort.dir === 'asc' ? 'desc' : 'asc';
+    else state.locSort = { key, dir: 'desc' };
+    renderLocation(filteredRows());
+  }));
+}
+
+// ============================================================
+//  Rendering: By Pallet
+// ============================================================
+function renderPallet(rows) {
+  const root = document.getElementById('panel-pallet');
+  clear(root);
+  // Aggregate by Whse+PackID; loose rows (no packid) keyed by '|LOOSE-' + idx
+  const m = new Map();
+  let looseIdx = 0;
+  for (const r of rows) {
+    const key = r.packId ? (r.whse + '|' + r.packId) : ('LOOSE|' + looseIdx++);
+    if (!m.has(key)) m.set(key, { packId: r.packId || '(loose)', whse: r.whse, loc: r.loc, lines: [], onHand: 0, alloc: 0, avail: 0, weight: 0, oldest: null });
+    const p = m.get(key);
+    p.lines.push(r);
+    p.onHand += r.onHand || 0;
+    p.alloc += r.alloc || 0;
+    p.avail += r.qtyAvl || 0;
+    p.weight += (detectWeightMode(rows) === 'per-unit' ? (r.weight || 0) * (r.onHand || 0) : (r.weight || 0));
+    if (r.invDate && (!p.oldest || r.invDate < p.oldest)) p.oldest = r.invDate;
+  }
+  const data = [...m.values()].map(p => ({
+    packId: p.packId,
+    whse: p.whse,
+    loc: p.loc + (new Set(p.lines.map(l => l.loc)).size > 1 ? ' …' : ''),
+    skus: distinct(p.lines, 'itemId').size,
+    item: p.lines[0].itemId + (p.lines.length > 1 ? ` (+${p.lines.length - 1})` : ''),
+    description: p.lines[0].description,
+    lotId: p.lines[0].lotId + (new Set(p.lines.map(l => l.lotId).filter(Boolean)).size > 1 ? ' …' : ''),
+    uom: p.lines[0].uom,
+    onHand: p.onHand,
+    alloc: p.alloc,
+    avail: p.avail,
+    weight: p.weight,
+    oldest: p.oldest,
+    age: p.oldest ? ageDays(p.oldest) : null,
+    lines: p.lines,
+  }));
+
+  const sort = state.palletSort;
+  data.sort((a, b) => cmp(a[sort.key], b[sort.key]) * (sort.dir === 'asc' ? 1 : -1));
+
+  const cols = [
+    { k: 'packId', t: 'PackID' },
+    { k: 'whse', t: 'Whse' },
+    { k: 'loc', t: 'Location' },
+    { k: 'item', t: 'ItemID', cls: () => 'mono' },
+    { k: 'description', t: 'Description', cls: () => 'muted' },
+    { k: 'lotId', t: 'LotID', cls: () => 'mono' },
+    { k: 'uom', t: 'UOM' },
+    { k: 'onHand', t: 'On Hand', num: true },
+    { k: 'alloc', t: 'Alloc', num: true },
+    { k: 'avail', t: 'Avail', num: true },
+    { k: 'weight', t: 'Weight', num: true, d: 1 },
+    { k: 'oldest', t: 'Inv Date' },
+    { k: 'age', t: 'Age (d)', num: true },
+  ];
+
+  root.appendChild(el('div', { class: 'pivot-controls' },
+    el('span', { class: 'chip' }, `${data.length} pallets in scope`),
+    el('button', { class: 'btn', onclick: () => exportCsv('pallets.csv', data, cols) }, 'Export CSV'),
+  ));
+  root.appendChild(buildTable(cols, data, sort, (key) => {
+    if (state.palletSort.key === key) state.palletSort.dir = state.palletSort.dir === 'asc' ? 'desc' : 'asc';
+    else state.palletSort = { key, dir: 'desc' };
+    renderPallet(filteredRows());
+  }));
+}
+
+// ============================================================
+//  Rendering: Raw Data
+// ============================================================
+function renderRaw(rows) {
+  const root = document.getElementById('panel-raw');
+  clear(root);
+  let view = rows;
+  if (state.exceptionFilter) {
+    const exc = exceptions(rows);
+    if (state.exceptionFilter === 'negQty') view = exc.negQty;
+    else if (state.exceptionFilter === 'overAlloc') view = exc.overAlloc;
+    else if (state.exceptionFilter === 'noPallet') view = exc.noPallet;
+    else if (state.exceptionFilter === 'dupPallets') view = exc.dupPalletRows;
+  }
+  const cols = [
+    { k: 'whse', t: 'Whse' },
+    { k: 'owner', t: 'Owner', cls: () => 'muted' },
+    { k: 'itemId', t: 'ItemID', cls: () => 'mono' },
+    { k: 'description', t: 'Description', cls: () => 'muted' },
+    { k: 'uom', t: 'UOM' },
+    { k: 'uomDesc', t: 'UOM Desc', cls: () => 'muted' },
+    { k: 'group', t: 'Group' },
+    { k: 'loc', t: 'Loc' },
+    { k: 'weight', t: 'Weight', num: true, d: 2 },
+    { k: 'pfp', t: 'PFP' },
+    { k: 'packId', t: 'PackID', cls: () => 'mono' },
+    { k: 'lotId', t: 'LotID', cls: () => 'mono' },
+    { k: 'invDate', t: 'Inv Creationdate' },
+    { k: 'onHand', t: 'On Hand', num: true },
+    { k: 'alloc', t: 'Alloc', num: true },
+    { k: 'qtyAvl', t: 'QtyAvl', num: true },
+  ];
+
+  const sort = state.rawSort;
+  const sorted = [...view].sort((a, b) => cmp(a[sort.key], b[sort.key]) * (sort.dir === 'asc' ? 1 : -1));
+  const controls = el('div', { class: 'pivot-controls' },
+    el('span', { class: 'chip' }, `${sorted.length} rows`),
+    state.exceptionFilter ? el('span', { class: 'chip warn' }, 'Filtered: ' + state.exceptionFilter) : null,
+    state.exceptionFilter ? el('button', { class: 'btn', onclick: () => { state.exceptionFilter = null; renderRaw(filteredRows()); } }, 'Clear exception filter') : null,
+    el('button', { class: 'btn', onclick: () => exportCsv('inventory-raw.csv', sorted, cols) }, 'Export CSV'),
+  );
+  root.appendChild(controls);
+  root.appendChild(buildTable(cols, sorted, sort, (key) => {
+    if (state.rawSort.key === key) state.rawSort.dir = state.rawSort.dir === 'asc' ? 'desc' : 'asc';
+    else state.rawSort = { key, dir: 'asc' };
+    renderRaw(filteredRows());
+  }));
+}
+
+// ============================================================
+//  CSV export
+// ============================================================
+function exportCsv(name, rows, cols) {
+  const header = cols.map(c => c.t);
+  const lines = [header.map(csvEscape).join(',')];
+  for (const r of rows) {
+    const cells = cols.map(c => {
+      let v = r[c.k];
+      if (v instanceof Date) v = fmtDate(v);
+      if (v == null) v = '';
+      return csvEscape(String(v));
+    });
+    lines.push(cells.join(','));
+  }
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = el('a', { href: url, download: name });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function csvEscape(s) {
+  if (s == null) return '';
+  if (/[",\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+
+// ============================================================
+//  Filters & wiring
+// ============================================================
+function populateFilters() {
+  const f = (id, vals) => {
+    const sel = document.getElementById(id);
+    const cur = sel.value;
+    clear(sel);
+    sel.appendChild(el('option', { value: '' }, 'All'));
+    for (const v of vals) sel.appendChild(el('option', { value: v }, v));
+    sel.value = cur && vals.includes(cur) ? cur : '';
+  };
+  const whses = [...distinct(state.rows, 'whse')].filter(Boolean).sort();
+  const groups = [...distinct(state.rows, 'group')].filter(Boolean).sort();
+  f('f-whse', whses);
+  f('f-group', groups);
+}
+function updateChips(rows) {
+  const meta = document.getElementById('meta-chips');
+  clear(meta);
+  if (state.fileName) meta.appendChild(el('span', { class: 'chip' }, state.fileName));
+  meta.appendChild(el('span', { class: 'chip' }, fmtN(state.rows.length) + ' source rows'));
+  meta.appendChild(el('span', { class: 'chip ok' }, el('span', { class: 'dot' }), 'Local • offline'));
+  document.getElementById('row-count').textContent = fmtN(rows.length);
+}
+function updateHeader() {
+  const owners = [...distinct(state.rows, 'owner')].filter(Boolean);
+  const ownerEl = document.getElementById('owner-name');
+  const subEl = document.getElementById('header-sub');
+  const warnEl = document.getElementById('owner-warning');
+  clear(warnEl);
+  if (owners.length === 1) {
+    ownerEl.textContent = owners[0];
+  } else if (owners.length === 0) {
+    ownerEl.textContent = '(no owner)';
+  } else {
+    ownerEl.textContent = owners.join(' / ');
+    warnEl.appendChild(el('span', { class: 'chip warn' }, el('span', { class: 'dot' }), `${owners.length} owners in this dump — expected 1`));
+  }
+  const dates = state.rows.map(r => r.invDate).filter(Boolean).sort((a, b) => a - b);
+  const dateRange = dates.length ? `${fmtDate(dates[0])} → ${fmtDate(dates[dates.length - 1])}` : 'no inv dates';
+  const whseList = [...distinct(state.rows, 'whse')].filter(Boolean);
+  subEl.textContent = `${whseList.length} warehouse${whseList.length !== 1 ? 's' : ''} • inventory dated ${dateRange} • loaded from ${state.fileName || 'sample'}`;
+  document.getElementById('gen-time').textContent = new Date().toLocaleString();
+}
+
+function renderAll() {
+  const rows = filteredRows();
+  updateChips(rows);
+  renderOverview(rows);
+  renderWarehouse(rows);
+  renderSkuLoc(rows);
+  renderLocation(rows);
+  renderPallet(rows);
+  renderRaw(rows);
+}
+
+function switchTab(name) {
+  state.activeTab = name;
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + name));
+}
+
+function showLoaded() {
+  document.getElementById('empty-state').style.display = 'none';
+  const loaded = document.getElementById('loaded-state');
+  loaded.style.display = 'flex';
+  document.getElementById('btn-print').style.display = '';
+  document.getElementById('btn-clear').style.display = '';
+}
+function showEmpty() {
+  document.getElementById('empty-state').style.display = '';
+  document.getElementById('loaded-state').style.display = 'none';
+  document.getElementById('btn-print').style.display = 'none';
+  document.getElementById('btn-clear').style.display = 'none';
+}
+
+function loadRows(rows, fileName) {
+  state.rows = rows;
+  state.fileName = fileName;
+  state.loadedAt = new Date();
+  state.exceptionFilter = null;
+  state.filters = { whse: '', group: '', dateFrom: '', dateTo: '', search: '' };
+  ['f-whse','f-group','f-date-from','f-date-to','f-search'].forEach(id => { const e = document.getElementById(id); if (e) e.value = ''; });
+  populateFilters();
+  updateHeader();
+  showLoaded();
+  renderAll();
+  switchTab('overview');
+}
+
+function handleFile(file) {
+  parseFile(file).then(rows => loadRows(rows, file.name)).catch(err => alert('Failed to parse file: ' + err.message));
+}
+
+function loadSample() {
+  const text = document.getElementById('sample-csv').textContent;
+  const rows = parseCsvText(text);
+  loadRows(rows, 'sample-data.csv');
+}
+
+// ============================================================
+//  Bootstrap
+// ============================================================
+function bootstrap() {
+  document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+
+  const fileInput = document.getElementById('file-input');
+  fileInput.addEventListener('change', (e) => { if (e.target.files[0]) handleFile(e.target.files[0]); });
+
+  const choose = () => fileInput.click();
+  document.getElementById('btn-choose').addEventListener('click', choose);
+  document.getElementById('btn-load').addEventListener('click', choose);
+  document.getElementById('btn-sample').addEventListener('click', loadSample);
+  document.getElementById('btn-sample-2').addEventListener('click', loadSample);
+  document.getElementById('btn-print').addEventListener('click', () => window.print());
+  document.getElementById('btn-clear').addEventListener('click', () => { state.rows = []; showEmpty(); });
+
+  const drop = document.getElementById('drop');
+  ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('drag'); }));
+  ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('drag'); }));
+  drop.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) handleFile(f);
+  });
+  // Page-level drop
+  ['dragover','drop'].forEach(ev => document.addEventListener(ev, (e) => { e.preventDefault(); }));
+  document.addEventListener('drop', (e) => {
+    if (state.rows.length === 0) return; // empty state handles its own drop
+    const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) handleFile(f);
+  });
+
+  // Filter wiring
+  const wire = (id, key, kind) => {
+    const e = document.getElementById(id);
+    const ev = kind === 'search' ? 'input' : 'change';
+    e.addEventListener(ev, () => { state.filters[key] = e.value; renderAll(); });
+  };
+  wire('f-whse', 'whse');
+  wire('f-group', 'group');
+  wire('f-date-from', 'dateFrom');
+  wire('f-date-to', 'dateTo');
+  wire('f-search', 'search', 'search');
+  document.getElementById('f-reset').addEventListener('click', () => {
+    state.filters = { whse: '', group: '', dateFrom: '', dateTo: '', search: '' };
+    state.exceptionFilter = null;
+    ['f-whse','f-group','f-date-from','f-date-to','f-search'].forEach(id => document.getElementById(id).value = '');
+    renderAll();
+  });
+}
+
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootstrap);
+else bootstrap();
+</script>
+</body>
+</html>
